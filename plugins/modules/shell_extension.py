@@ -277,7 +277,7 @@ class GnomeExtensionsCli:
         return rc, out, err
 
     def version(self) -> str:
-        _, out, _ = self._run("version")
+        _rc, out, _err = self._run("version")
         version = out.strip()
         if not version:
             raise ShellExtensionError("'gnome-extensions version' returned no output")
@@ -311,7 +311,7 @@ class GnomeExtensionsCli:
     def try_uninstall(self, uuid: str) -> bool:
         """Ask the running shell to uninstall. Best effort: the caller verifies
         the on-disk result."""
-        rc, _, _ = self._run("uninstall", uuid, check=False)
+        rc, _out, _err = self._run("uninstall", uuid, check=False)
         return rc == 0
 
 
@@ -367,7 +367,7 @@ class ExtensionSettings:
         Gio.Settings.sync()
 
     def disable(self, uuid: str) -> None:
-        enabled, _ = self._lists()
+        enabled, _disabled = self._lists()
         if uuid in enabled:
             self._write(ENABLED_KEY, [item for item in enabled if item != uuid])
         Gio.Settings.sync()
@@ -425,14 +425,14 @@ class ExtensionsWebsite:
         return data
 
     @staticmethod
-    def select_version_tag(info: dict, shell_version: str) -> Tuple[int, Optional[int]]:
+    def select_version_tag(info: dict, shell_version: str) -> int:
         """Pick the release matching the shell: try '49.6', then '49' (or
         '3.38.4', '3.38', '3'). Returns (version_tag, extension_version)."""
         version_map = info.get("shell_version_map") or {}
         for candidate in ExtensionsWebsite._version_candidates(shell_version):
             entry = version_map.get(candidate)
             if isinstance(entry, dict) and "pk" in entry:
-                return int(entry["pk"]), entry.get("version")
+                return int(entry["pk"])
         available = sorted(version_map, key=ExtensionsWebsite._version_sort_key)
         raise ShellExtensionError(
             f"Extension {info.get('uuid')} has no release for GNOME Shell {shell_version}",
@@ -601,7 +601,7 @@ class ShellExtensionManager:
     def _install(self, uuid: str) -> None:
         shell_version = self._cli.version()
         info = self._website.info(uuid)
-        version_tag, _ = self._website.select_version_tag(info, shell_version)
+        version_tag = self._website.select_version_tag(info, shell_version)
 
         bundle = self._website.download(uuid, version_tag, self._module.tmpdir)
         self._module.add_cleanup_file(bundle)
