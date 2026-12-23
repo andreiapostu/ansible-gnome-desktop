@@ -152,6 +152,7 @@ enabled:
 
 import json
 import os
+import pwd
 import re
 import shutil
 import tempfile
@@ -223,10 +224,10 @@ def ensure_session_bus_env() -> None:
 class ExtensionDirectories:
     """Resolves where GNOME Shell looks for extensions, following the XDG spec."""
 
-    def __init__(self, environ=os.environ):
-        data_home = environ.get("XDG_DATA_HOME") or os.path.join(
-            os.path.expanduser("~"), ".local", "share"
-        )
+    def __init__(self, environ=None):
+        environ = os.environ if environ is None else environ
+        home = pwd.getpwuid(os.getuid()).pw_dir
+        data_home = environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
         data_dirs = environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
         self.user_dir = os.path.join(data_home, "gnome-shell", "extensions")
         self.system_dirs = [
