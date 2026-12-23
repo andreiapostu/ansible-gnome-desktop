@@ -654,6 +654,7 @@ class ShellExtensionManager:
 
 UUID_PATTERN = re.compile(r"^[-a-zA-Z0-9@._]+$")
 
+
 def validate_uuid(uuid: str) -> None:
     if not UUID_PATTERN.match(uuid) or uuid in (".", ".."):
         raise ShellExtensionError(
