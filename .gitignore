@@ -1,0 +1,10 @@
+*.tar.gz
+.local/
+__pycache__/
+tests/
+
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
