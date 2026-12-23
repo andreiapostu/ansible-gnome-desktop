@@ -13,9 +13,13 @@ module: shell_extension
 short_description: Manage GNOME Shell extensions
 description:
   - Installs, removes, enables, and disables GNOME Shell extensions identified by their UUID.
-  - Extensions are installed from U(https://extensions.gnome.org).
-  - Only extensions installed for the user running the module are managed.
+  - Extensions are downloaded from U(https://extensions.gnome.org), using the release that matches
+    the GNOME Shell version of the managed host.
+  - Installation and removal only ever touch the extension directory of the user running the module,
+    by default C(~/.local/share/gnome-shell/extensions).
     Extensions installed system-wide, for example by a distribution package, are never modified or removed.
+  - Enablement is managed through the C(enabled-extensions) and C(disabled-extensions) keys of the
+    C(org.gnome.shell) GSettings schema. This applies to user and system-wide extensions alike.
 version_added: "1.0.0"
 author:
   - Andrei Apostu (@andreiapostu)
@@ -24,16 +28,20 @@ options:
     description:
       - UUID of the extension, as found in its C(metadata.json) and on its page on U(https://extensions.gnome.org).
       - For example, V(dash-to-dock@micxgx.gmail.com).
+      - It may only contain letters, digits, and the characters C(-), C(_), C(.), and C(@).
     type: str
     required: true
   state:
     description:
       - Desired state of the extension.
+      - An extension counts as installed when it exists in the user's extension directory or system-wide.
       - V(present) installs the extension if it is missing, without enabling it.
         The enablement of an already installed extension is left unchanged.
       - V(enabled) installs the extension if it is missing, then ensures it is enabled.
       - V(disabled) installs the extension if it is missing, then ensures it is disabled.
       - V(absent) uninstalls the extension if it is installed in the user's extension directory.
+        A system-wide copy is left in place and a warning is issued.
+        The GSettings entries of the extension are not modified.
     type: str
     choices: [present, absent, enabled, disabled]
     default: enabled
@@ -45,17 +53,43 @@ attributes:
     details:
       - In check mode, no extension is installed, removed, enabled, or disabled.
         The module only reports whether a change would be made.
+      - In check mode, U(https://extensions.gnome.org) is not contacted, so the availability of an extension
+        for the GNOME Shell version of the host is not verified.
   diff_mode:
     support: none
   platform:
     platforms: posix
 requirements:
-  - GNOME Shell on the managed host.
+  - python >= 3.8
+  - PyGObject, that is the C(gi) Python module with the GLib/GIO introspection data
+    (C(python3-gi) on Debian and Ubuntu, C(python3-gobject) on Fedora, C(python-gobject) on Arch Linux).
+  - GNOME Shell, including the C(gnome-extensions) command line tool and the C(org.gnome.shell) GSettings schema
+    (C(gnome-shell) on Arch Linux, Fedora, Debian, and Ubuntu).
+  - The dconf GSettings backend
+    (C(dconf-gsettings-backend) on Debian and Ubuntu, C(dconf) on Fedora and Arch Linux),
+    and a running D-Bus session bus for the target user.
   - Network access to U(https://extensions.gnome.org) when an extension has to be installed.
 notes:
   - The module acts on the GNOME session of the user that runs it.
     Use C(become_user) to manage another user's extensions.
-  - On Wayland, a newly installed extension may not be loaded by the running shell until the user logs out and back in.
+    That user needs a running user session, for example by being logged in.
+    When E(DBUS_SESSION_BUS_ADDRESS) is not set, the module falls back to C(/run/user/UID/bus).
+  - The Python interpreter used on the managed host must be able to import C(gi).
+    If Ansible runs from a virtual environment, set C(ansible_python_interpreter) to the system interpreter,
+    for example V(/usr/bin/python3), or create the environment with system site packages.
+  - Whether an extension is installed is determined from the extension directories on disk,
+    and whether it is enabled from GSettings. The state reported by the running GNOME Shell is not trusted,
+    because the shell does not see a newly installed extension until the session is restarted.
+    This keeps the module idempotent between installing an extension and restarting the session.
+  - After installing an extension, the module warns that a session restart may be required.
+    The extension is enabled in GSettings immediately and is loaded at the next session start.
+  - The module also warns when the C(disable-user-extensions) GSettings key is true, because the shell then
+    ignores every user extension, and when the running shell cannot be queried, in which case only the
+    extension directories are inspected.
+  - The standard proxy environment variables are honored when downloading extensions.
+seealso:
+  - module: community.general.dconf
+    description: Generic module to modify dconf settings.
 """
 
 EXAMPLES = r"""
@@ -77,6 +111,18 @@ EXAMPLES = r"""
   andreiapostu.gnome_desktop.shell_extension:
     uuid: dash-to-dock@micxgx.gmail.com
     state: absent
+
+- name: Manage the extensions of another user from a play running as root
+  andreiapostu.gnome_desktop.shell_extension:
+    uuid: clipboard-indicator@tudmotu.com
+  become: true
+  become_user: andrei
+
+- name: Use the system Python so that PyGObject can be imported
+  andreiapostu.gnome_desktop.shell_extension:
+    uuid: clipboard-indicator@tudmotu.com
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
 """
 
 RETURN = r"""
@@ -87,14 +133,17 @@ uuid:
   sample: dash-to-dock@micxgx.gmail.com
 installed:
   description:
-    - Whether the extension is installed for the user after the module ran.
+    - Whether the extension is installed after the module ran, either in the user's extension directory
+      or system-wide.
+    - It is still V(true) after O(state=absent) when a system-wide copy remains.
     - In check mode, this is the value that would result if the change were applied.
   returned: always
   type: bool
   sample: true
 enabled:
   description:
-    - Whether the extension is enabled after the module ran.
+    - Whether the extension is enabled in the GSettings of the user after the module ran.
+    - This reflects the configuration, not whether the running GNOME Shell has already loaded the extension.
     - In check mode, this is the value that would result if the change were applied.
   returned: always
   type: bool
