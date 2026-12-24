@@ -147,6 +147,7 @@ class GSettings:
             raise GSettingsError(
                 f"Could not update GSettings key {self._schema_id} {key}"
             )
+        Gio.Settings.sync()
 
 
 # --------------------------------------------------------------------------- #
