@@ -157,23 +157,33 @@ class GSettings:
 
 # -- entry point ------------------------------------------------------- #
 
-def run(check_mode: bool, schema: str, key: str, value: str) -> dict:
+def run(check_mode: bool, schema: str, key: str, value: str = None) -> dict:
     gsettings = GSettings(schema)
-    desired = gsettings.parse(key, value)
+    current = gsettings.read(key)
 
-    if gsettings.read(key) == desired:
-        return {"changed": False}
-    if not check_mode:
+    desired = gsettings.parse(key, value) if value is not None else None
+    changed = desired is not None and not current.equal(desired)
+
+    if changed and not check_mode:
         gsettings.write(key, desired)
-    return {"changed": True}
+        current = gsettings.read(key)
 
+    result = {
+        "changed": changed,
+        "type": current.get_type_string(),
+        "value": current.unpack(),
+        "text": current.print_(False),
+    }
+    if desired is not None:
+        result["desired_value"] = desired.unpack()
+    return result
 
 def main():
     module = AnsibleModule(
         argument_spec={
             "schema": {"type": "str", "required": True},
             "key": {"type": "str", "required": True},
-            "value": {"type": "str", "required": True},
+            "value": {"type": "str"},
         },
         supports_check_mode=True,
     )
