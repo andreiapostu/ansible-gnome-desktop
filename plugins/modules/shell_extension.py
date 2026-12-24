@@ -90,6 +90,8 @@ notes:
 seealso:
   - module: community.general.dconf
     description: Generic module to modify dconf settings.
+  - module: andreiapostu.gnome_desktop.gsettings
+    description: Read and write any GSettings key, such as the keys of the C(org.gnome.shell) schema.
 """
 
 EXAMPLES = r"""
