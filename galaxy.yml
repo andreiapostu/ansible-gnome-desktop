@@ -2,17 +2,22 @@
 ---
 namespace: andreiapostu
 name: gnome_desktop
-version: 1.0.0
+version: 1.1.0
 readme: README.md
 authors:
   - Andrei Apostu <andrei@aapostu.com>
-description: Ansible modules to manage the GNOME desktop, starting with GNOME Shell extensions.
+description: Ansible modules to manage the GNOME desktop, including GSettings and GNOME Shell extensions.
 license:
   - GPL-3.0-or-later
 tags:
   - gnome
+  - shell
+  - extensions
+  - extension
   - desktop
   - linux
+  - gsettings
+  - dconf
 dependencies: {}
 repository: https://github.com/andreiapostu/ansible-gnome-desktop
 documentation: https://github.com/andreiapostu/ansible-gnome-desktop#readme
