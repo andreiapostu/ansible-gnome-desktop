@@ -369,7 +369,7 @@ def main():
     module = AnsibleModule(
         argument_spec={
             "schema": {"type": "str", "required": True},
-            "key": {"type": "str", "required": True},
+            "key": {"type": "str", "required": True, "no_log": False},
             "value": {"type": "str"},
         },
         supports_check_mode=True,
