@@ -364,6 +364,7 @@ def run(check_mode: bool, schema: str, key: str, value: str = None) -> dict:
         result["desired_value"] = desired.unpack()
     return result
 
+
 def main():
     module = AnsibleModule(
         argument_spec={
