@@ -26,7 +26,7 @@ try:
     import gi
 
     gi.require_version("Gio", "2.0")
-    from gi.repository import Gio
+    from gi.repository import Gio, GLib
 except (ImportError, ValueError):
     Gio = None
     GI_IMPORT_ERROR = traceback.format_exc()
@@ -70,14 +70,19 @@ class GSettings:
 
     def __init__(self, schema: str):
         source = Gio.SettingsSchemaSource.get_default()
-        if source is None or source.lookup(schema, True) is None:
+        schema_obj = source.lookup(schema, True) if source is not None else None
+        if schema_obj is None:
+            raise GSettingsError(f"GSettings schema {schema} is not installed.")
+        if schema_obj.get_path() is None:
             raise GSettingsError(
-                f"GSettings schema {schema} is not installed."
+                f"GSettings schema {schema} is relocatable and requires a path, "
+                "which this module does not support."
             )
 
         self._check_backend()
+        self._schema_id = schema
+        self._schema = schema_obj
         self._settings = Gio.Settings.new(schema)
-        self._schema = schema
 
     @staticmethod
     def _check_backend() -> None:
@@ -92,16 +97,56 @@ class GSettings:
                 "bus is reachable (DBUS_SESSION_BUS_ADDRESS or XDG_RUNTIME_DIR)."
             )
 
-    def read(self, key: str) -> str:
-        return self._settings.get_string(key)
+    def _schema_key(self, key: str) -> Gio.SettingsSchemaKey:
+        if not self._schema.has_key(key):
+            raise GSettingsError(
+                f"GSettings key {self._schema_id} {key} does not exist."
+            )
+        return self._schema.get_key(key)
 
-    def write(self, key: str, value: str) -> None:
+    def read(self, key: str) -> GLib.Variant:
+        """Return the current value of `key` as a GLib.Variant."""
+        self._schema_key(key)
+        return self._settings.get_value(key)
+
+    def parse(self, key: str, text: str) -> GLib.Variant:
+        """Convert user-supplied text into a GLib.Variant of the key's type.
+
+        Keys of type `s` take the text literally; every other type is parsed
+        as GVariant text, e.g. "[('xkb', 'es')]" or "true".
+        """
+        schema_key = self._schema_key(key)
+        value_type = schema_key.get_value_type()
+
+        if value_type.dup_string() == "s":
+            desired = GLib.Variant.new_string(text)
+        else:
+            try:
+                desired = GLib.Variant.parse(value_type, text, None, None)
+            except GLib.Error as exc:
+                raise GSettingsError(
+                    f"Cannot parse {text!r} as type {value_type.dup_string()} "
+                    f"for {self._schema_id} {key}: {exc.message}"
+                ) from exc
+
+        if not schema_key.range_check(desired):
+            raise GSettingsError(
+                f"Value {desired.print_(False)} is not allowed for "
+                f"{self._schema_id} {key}"
+            )
+        return desired
+
+    def write(self, key: str, value: GLib.Variant) -> None:
+        """Write a GLib.Variant (typically from `parse`) to `key`."""
+        self._schema_key(key)
         if not self._settings.is_writable(key):
             raise GSettingsError(
-                f"GSettings key {self._schema} {key} is not writable"
+                f"GSettings key {self._schema_id} {key} is not writable"
             )
-        if not self._settings.set_string(key, value):
-            raise GSettingsError(f"Could not update GSettings key {self._schema} {key}")
+        if not self._settings.set_value(key, value):
+            raise GSettingsError(
+                f"Could not update GSettings key {self._schema_id} {key}"
+            )
 
 
 # --------------------------------------------------------------------------- #
@@ -113,11 +158,12 @@ class GSettings:
 
 def run(check_mode: bool, schema: str, key: str, value: str) -> dict:
     gsettings = GSettings(schema)
+    desired = gsettings.parse(key, value)
 
-    if gsettings.read(key) == value:
+    if gsettings.read(key) == desired:
         return {"changed": False}
     if not check_mode:
-        gsettings.write(key, value)
+        gsettings.write(key, desired)
     return {"changed": True}
 
 
